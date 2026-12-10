@@ -1,0 +1,6 @@
+{
+  "model__metric": "manhattan",
+  "model__n_neighbors": 41,
+  "model__weights": "uniform",
+  "smote": "SMOTE(random_state=42)"
+}
