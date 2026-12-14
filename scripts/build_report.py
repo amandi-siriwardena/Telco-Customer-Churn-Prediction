@@ -144,22 +144,157 @@ def add_page_number_footer(section):
     run.font.size = Pt(SIZES["body"])
 
 
-def main():
-    BUILD.mkdir(parents=True, exist_ok=True)
-    subprocess.run([sys.executable, str(ROOT / "scripts" / "build_appendix.py")], check=True)
+TOC_LEVELS = {"Heading 1": 1, "Heading 2": 2}
+TEXT_WIDTH_TWIPS = 9026          # A4 width minus 1-inch margins
 
-    ref = BUILD / "reference.docx"
-    make_reference_doc(ref)
 
+def collect_headings(doc):
+    """(level, text, bookmark name) for every Heading 1/2 paragraph."""
+    out = []
+    for p in doc.paragraphs:
+        level = TOC_LEVELS.get(p.style.name)
+        if level and p.text.strip():
+            bm = p._p.find(qn("w:bookmarkStart"))
+            out.append((level, p.text.strip(), bm.get(qn("w:name")) if bm is not None else None))
+    return out
+
+
+def _run(parent, text=None, fld=None, instr=None, tab=False):
+    r = OxmlElement("w:r")
+    if fld:
+        el = OxmlElement("w:fldChar")
+        el.set(qn("w:fldCharType"), fld)
+        r.append(el)
+    elif instr:
+        el = OxmlElement("w:instrText")
+        el.set(qn("xml:space"), "preserve")
+        el.text = instr
+        r.append(el)
+    elif tab:
+        r.append(OxmlElement("w:tab"))
+    else:
+        el = OxmlElement("w:t")
+        el.set(qn("xml:space"), "preserve")
+        el.text = text
+        r.append(el)
+    parent.append(r)
+    return r
+
+
+def _para(style_id):
+    p = OxmlElement("w:p")
+    ppr = OxmlElement("w:pPr")
+    ps = OxmlElement("w:pStyle")
+    ps.set(qn("w:val"), style_id)
+    ppr.append(ps)
+    p.append(ppr)
+    return p
+
+
+def insert_toc(doc, headings, pages):
+    """Insert a filled-in Table of Contents (a real Word TOC field, so it can still be
+    updated with right-click > Update Field) before the first paragraph of the body."""
+    styles = doc.styles
+    for name in ("TOC Heading", "toc 1", "toc 2"):
+        try:
+            styles[name]
+        except KeyError:
+            styles.add_style(name, 1).base_style = styles["Normal"]
+    for name, indent in (("toc 1", 0), ("toc 2", 360)):
+        st = styles[name]
+        set_font(st, SIZES["body"], bold=(name == "toc 1"))
+        pf = st.paragraph_format
+        pf.line_spacing = LINE_SPACING
+        pf.space_after = Pt(3)
+        ppr = st.element.get_or_add_pPr()
+        for old in ppr.findall(qn("w:tabs")):
+            ppr.remove(old)
+        tabs = OxmlElement("w:tabs")
+        tab = OxmlElement("w:tab")
+        tab.set(qn("w:val"), "right")
+        tab.set(qn("w:leader"), "dot")
+        tab.set(qn("w:pos"), str(TEXT_WIDTH_TWIPS))
+        tabs.append(tab)
+        ppr.append(tabs)
+        ind = OxmlElement("w:ind")
+        ind.set(qn("w:left"), str(indent))
+        ppr.append(ind)
+
+    first = doc.paragraphs[0]._p
+    title = _para(styles["TOC Heading"].style_id)
+    _run(title, "Table of Contents")
+    first.addprevious(title)
+
+    for i, (level, text, bookmark) in enumerate(headings):
+        p = _para(styles[f"toc {level}"].style_id)
+        if i == 0:
+            _run(p, fld="begin")
+            _run(p, instr=' TOC \\o "1-2" \\h \\z \\u ')
+            _run(p, fld="separate")
+        target = p
+        if bookmark:
+            target = OxmlElement("w:hyperlink")
+            target.set(qn("w:anchor"), bookmark)
+            target.set(qn("w:history"), "1")
+            p.append(target)
+        _run(target, text)
+        _run(target, tab=True)
+        _run(target, str(pages[i]) if pages and pages[i] else "")
+        if i == len(headings) - 1:
+            _run(p, fld="end")
+        first.addprevious(p)
+
+    brk = OxmlElement("w:p")
+    r = OxmlElement("w:r")
+    br = OxmlElement("w:br")
+    br.set(qn("w:type"), "page")
+    r.append(br)
+    brk.append(r)
+    first.addprevious(brk)
+
+
+def find_pages(docx_path, headings):
+    """Render the document to PDF with LibreOffice and look up the page of every heading.
+    Returns None when LibreOffice or pdftotext is not installed (Word then fills the numbers
+    when the field is updated)."""
+    import re
+    import shutil
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if not soffice or not shutil.which("pdftotext"):
+        return None
+    subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(BUILD),
+                    str(docx_path)], check=True, capture_output=True)
+    pdf = BUILD / (docx_path.stem + ".pdf")
+    text = subprocess.run(["pdftotext", "-layout", str(pdf), "-"], check=True,
+                          capture_output=True, text=True).stdout
+    norm = lambda t: re.sub(r"\s+", " ", t).strip().lower()
+    pages = [norm(pg) for pg in text.split("\f")]
+    # the report body starts on the page with the repository link, after the TOC pages
+    current = next(i for i, pg in enumerate(pages) if "github repository:" in pg)
+    result = []
+    for _, title, _ in headings:
+        key = norm(title)[:40]
+        for i in range(current, len(pages)):
+            if key in pages[i]:
+                result.append(i + 1)
+                current = i
+                break
+        else:
+            result.append(None)
+    return result
+
+
+def build(pages):
     body = BUILD / "body.docx"
     subprocess.run(["pandoc", "report.md", "appendix_source_code.md",
                     f"--resource-path=.{':' if sys.platform != 'win32' else ';'}..",
-                    "--reference-doc", str(ref), "--toc", "--toc-depth=2",
-                    "-M", "toc-title=Table of Contents", "--highlight-style=tango",
-                    "-o", str(body)], check=True, cwd=REPORT_DIR)
+                    "--reference-doc", str(BUILD / "reference.docx"),
+                    "--highlight-style=tango", "-o", str(body)], check=True, cwd=REPORT_DIR)
 
     body_doc = Document(body)
     add_table_borders(body_doc)
+    headings = collect_headings(body_doc)
+    insert_toc(body_doc, headings, pages)
     body_doc.save(body)
 
     # Cover page: pin its runs to the cover's own font (Calibri) so restyling cannot change it
@@ -185,13 +320,20 @@ def main():
     body_section = final.sections[-1]
     body_section.header.is_linked_to_previous = False   # creates a new, empty header
     add_page_number_footer(body_section)
-
-    # Ask Word to refresh the Table of Contents when the file is opened
-    settings = final.settings.element
-    upd = OxmlElement("w:updateFields")
-    upd.set(qn("w:val"), "true")
-    settings.append(upd)
     final.save(OUT)
+    return headings
+
+
+def main():
+    BUILD.mkdir(parents=True, exist_ok=True)
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "build_appendix.py")], check=True)
+    make_reference_doc(BUILD / "reference.docx")
+
+    # Pass 1 builds the layout, pass 2 writes the page numbers into the Table of Contents
+    headings = build(pages=None)
+    pages = find_pages(OUT, headings)
+    if pages:
+        build(pages=pages)
     print(f"Wrote {OUT.relative_to(ROOT)}")
 
 

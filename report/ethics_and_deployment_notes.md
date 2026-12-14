@@ -1,8 +1,8 @@
 # Task 3 – AI Ethics and Post-Deployment Strategy
 
-Notes behind the Task 3 section of the report. Lecture 9 (Evaluation and Ethics) frames the
-concerns as **data**, **algorithms** and **results**; the module content also covers the
-**Data Protection Act**, the **BCS Code of Conduct** and general ethical principles.
+Notes behind the Task 3 section of the report. The concerns are grouped as **data**,
+**algorithms** and **results**, with reference to the **Data Protection Act**, the
+**BCS Code of Conduct** and general ethical principles.
 
 ## 1. Ethical strategies followed while developing the models
 

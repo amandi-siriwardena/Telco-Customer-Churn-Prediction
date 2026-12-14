@@ -1,7 +1,7 @@
 ## A.1 src/evaluation.py
 
 ```python
-"""Evaluation helpers shared by the model notebooks (Lecture 9: evaluation metrics)."""
+"""Evaluation helpers shared by the model notebooks."""
 import json
 
 import matplotlib.pyplot as plt
@@ -14,7 +14,7 @@ from sklearn.model_selection import StratifiedKFold
 
 from src.preprocessing import FIGURES_DIR, METRICS_DIR, RANDOM_STATE
 
-# Stratified 5-fold CV keeps the churn ratio in every fold (Lecture 9: Stratified K-Fold)
+# Stratified 5-fold CV keeps the churn ratio in every fold
 CV = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
 
 # Primary metric used for tuning and model selection. Churn is the minority class (26.5%),
@@ -97,7 +97,7 @@ def save_params(params, filename):
 """Data loading, cleaning, feature engineering and preprocessing for the Telco churn data.
 
 Shared by all notebooks so every model is trained on exactly the same corpus.
-The cleaning steps follow the data-cleaning process from Lecture 2:
+The cleaning steps follow a standard five-step data-cleaning process:
 duplicates -> structural errors -> outliers -> missing values -> validation.
 """
 from pathlib import Path
@@ -204,7 +204,7 @@ def load_splits(in_dir=PROCESSED_DIR):
 def build_preprocessor():
     """Encoding + scaling, fitted inside each model pipeline on training data only.
 
-    * Numeric columns -> z-score standardisation (Lecture 2). Essential for KNN, whose
+    * Numeric columns -> z-score standardisation. Essential for KNN, whose
       Euclidean distance would otherwise be dominated by TotalCharges (0-8,700), and it
       helps Logistic Regression's solver and regularisation.
     * Categorical columns -> one-hot encoding. Binary columns keep a single 0/1 column
@@ -292,7 +292,7 @@ plt.show()
 
 df.groupby("Churn")[num_cols].median().round(1)
 
-# Outlier check with the 1.5 x IQR rule (Lecture 2, step 3)
+# Outlier check with the 1.5 x IQR rule (data-cleaning step 3)
 for col in num_cols:
     q1, q3 = df[col].quantile([0.25, 0.75])
     iqr = q3 - q1

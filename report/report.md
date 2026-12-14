@@ -32,7 +32,7 @@ Key insights:
 
 ## 2.3 Data Cleaning and Feature Engineering
 
-Cleaning followed the five steps from the lectures:
+Data cleaning followed a five-step process:
 
 1. **Irrelevant attributes / duplicates** – `customerID` was dropped. No duplicate IDs exist; 22 rows with identical attributes belong to different customers and were kept.
 2. **Structural errors** – `TotalCharges` was stored as text; "No internet service" and "No phone service" were merged into "No"; `SeniorCitizen` (0/1) was converted to Yes/No for consistent encoding.
@@ -145,11 +145,15 @@ IBM (2018) *Telco Customer Churn* [dataset]. Available at: https://www.kaggle.co
 
 BCS (2022) *BCS Code of Conduct*. Swindon: BCS, The Chartered Institute for IT.
 
-Priyanayana, S. (2026) *CM2604 Machine Learning lecture notes, Weeks 1–10*. Informatics Institute of Technology.
-
 # Acknowledgement of GenAI use
 
-This coursework is category 5 (Full AI). I acknowledge use of Claude (Anthropic, https://claude.ai) to help plan the project structure, write and debug the Python code, and draft and edit sections of this report. [Edit this statement to describe exactly how you used it, following the template on page 11 of the assessment brief.]
+I acknowledge use of Claude (Anthropic) from https://claude.ai to help me complete my assessment in the following ways:
+
+* To help me create a structured outline for my assessment.
+* To help me improve the wording and/or phrasing in my assessment.
+* To help in the following ways not covered by the above: generating and debugging the Python source code for data preprocessing, model training, hyperparameter tuning and evaluation, and drafting sections of this report, which I then reviewed, ran and verified.
+
+I entered the following prompts on [INSERT DATE(S)]: [INSERT PROMPTS] and [INSERT DESCRIPTION OF HOW THE GENERATED CONTENT WAS USED].
 
 # Appendix A – Source Code
 

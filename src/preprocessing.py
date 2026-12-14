@@ -1,7 +1,7 @@
 """Data loading, cleaning, feature engineering and preprocessing for the Telco churn data.
 
 Shared by all notebooks so every model is trained on exactly the same corpus.
-The cleaning steps follow the data-cleaning process from Lecture 2:
+The cleaning steps follow a standard five-step data-cleaning process:
 duplicates -> structural errors -> outliers -> missing values -> validation.
 """
 from pathlib import Path
@@ -108,7 +108,7 @@ def load_splits(in_dir=PROCESSED_DIR):
 def build_preprocessor():
     """Encoding + scaling, fitted inside each model pipeline on training data only.
 
-    * Numeric columns -> z-score standardisation (Lecture 2). Essential for KNN, whose
+    * Numeric columns -> z-score standardisation. Essential for KNN, whose
       Euclidean distance would otherwise be dominated by TotalCharges (0-8,700), and it
       helps Logistic Regression's solver and regularisation.
     * Categorical columns -> one-hot encoding. Binary columns keep a single 0/1 column

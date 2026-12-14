@@ -1,4 +1,4 @@
-"""Evaluation helpers shared by the model notebooks (Lecture 9: evaluation metrics)."""
+"""Evaluation helpers shared by the model notebooks."""
 import json
 
 import matplotlib.pyplot as plt
@@ -11,7 +11,7 @@ from sklearn.model_selection import StratifiedKFold
 
 from src.preprocessing import FIGURES_DIR, METRICS_DIR, RANDOM_STATE
 
-# Stratified 5-fold CV keeps the churn ratio in every fold (Lecture 9: Stratified K-Fold)
+# Stratified 5-fold CV keeps the churn ratio in every fold
 CV = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
 
 # Primary metric used for tuning and model selection. Churn is the minority class (26.5%),
