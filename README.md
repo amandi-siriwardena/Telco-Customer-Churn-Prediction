@@ -47,7 +47,7 @@ All random processes use `random_state = 42` so results are reproducible.
 
 | Model (tuned) | Accuracy | Precision | Recall | F1 | ROC-AUC |
 |---|---|---|---|---|---|
-| KNN (k=41, Manhattan, SMOTE) | 0.718 | 0.481 | 0.802 | 0.601 | 0.825 |
+| KNN (k=29, Manhattan, SMOTENC) | 0.709 | 0.472 | 0.802 | 0.594 | 0.817 |
 | Logistic Regression (C=0.05, L2, balanced) | 0.743 | 0.510 | 0.786 | 0.619 | 0.840 |
 | **Random Forest** (100 trees, depth 10, balanced) | **0.763** | **0.537** | 0.783 | **0.637** | **0.845** |
 

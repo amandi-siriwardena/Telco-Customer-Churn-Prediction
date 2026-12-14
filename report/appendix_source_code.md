@@ -221,6 +221,33 @@ def build_preprocessor():
 
 def get_feature_names(fitted_preprocessor):
     return list(fitted_preprocessor.get_feature_names_out())
+
+
+def build_scaler():
+    """Stage 1 of the KNN pipeline: scale numeric columns, keep categories as text.
+
+    Used so that SMOTENC can oversample *before* one-hot encoding: it then sees real category
+    values and gives each synthetic customer an actual category (e.g. 'Two year'), instead of
+    interpolating meaningless in-between values such as 0.37 in one-hot 0/1 columns.
+    """
+    return ColumnTransformer(
+        transformers=[
+            ("num", StandardScaler(), NUMERIC_FEATURES),
+            ("cat", "passthrough", CATEGORICAL_FEATURES),
+        ],
+        verbose_feature_names_out=False,
+    ).set_output(transform="pandas")
+
+
+def build_encoder():
+    """Stage 2 of the KNN pipeline: one-hot encode the categorical columns."""
+    return ColumnTransformer(
+        transformers=[
+            ("cat", OneHotEncoder(drop="if_binary", handle_unknown="ignore"), CATEGORICAL_FEATURES),
+        ],
+        remainder="passthrough",
+        verbose_feature_names_out=False,
+    )
 ```
 
 ## A.3 notebooks/01_eda.ipynb
@@ -458,12 +485,13 @@ import joblib
 import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
-from imblearn.over_sampling import SMOTE
+from imblearn.over_sampling import SMOTENC
 from imblearn.pipeline import Pipeline
 from sklearn.model_selection import GridSearchCV, cross_validate
 from sklearn.neighbors import KNeighborsClassifier
 
-from src.preprocessing import load_splits, build_preprocessor, MODELS_DIR, RANDOM_STATE
+from src.preprocessing import (load_splits, build_preprocessor, build_scaler, build_encoder,
+                               CATEGORICAL_FEATURES, MODELS_DIR, RANDOM_STATE)
 from src.evaluation import (CV, SCORING, PRIMARY_METRIC, evaluate, print_report, plot_confusion,
                             cv_results_table, save_fig, save_metrics, save_params)
 
@@ -483,12 +511,14 @@ baseline.fit(X_train, y_train)
 print_report(baseline, X_test, y_test)
 
 pipe = Pipeline([
-    ("prep", build_preprocessor()),
-    ("smote", "passthrough"),
+    ("scale", build_scaler()),        # scale numerics, categories stay as text
+    ("smote", "passthrough"),         # SMOTENC on mixed data (training folds only)
+    ("encode", build_encoder()),      # one-hot encode after oversampling
     ("model", KNeighborsClassifier()),
 ])
 param_grid = {
-    "smote": ["passthrough", SMOTE(random_state=RANDOM_STATE)],
+    "smote": ["passthrough", SMOTENC(categorical_features=CATEGORICAL_FEATURES,
+                                     random_state=RANDOM_STATE)],
     "model__n_neighbors": list(range(1, 52, 2)),
     "model__weights": ["uniform", "distance"],
     "model__metric": ["euclidean", "manhattan"],
@@ -520,7 +550,7 @@ ax.legend()
 save_fig(fig, "knn_k_curve.png")
 plt.show()
 
-# Effect of SMOTE: best CV F1 / recall with and without oversampling
+# Effect of SMOTENC: best CV F1 / recall with and without oversampling
 res["smote_on"] = res["param_smote"].astype(str) != "passthrough"
 res.groupby("smote_on")[["mean_test_f1", "mean_test_recall", "mean_test_precision"]].max().round(4)
 
@@ -543,7 +573,10 @@ plt.tight_layout()
 save_fig(fig, "knn_confusion_matrices.png")
 plt.show()
 
-save_params(search.best_params_, "knn_best_params.json")
+# store the oversampler by name only (e.g. "SMOTENC") so the JSON stays readable
+params = {k: (type(v).__name__ if k == "smote" and v != "passthrough" else v)
+          for k, v in search.best_params_.items()}
+save_params(params, "knn_best_params.json")
 MODELS_DIR.mkdir(exist_ok=True)
 joblib.dump({"baseline": baseline, "tuned": tuned}, MODELS_DIR / "knn.joblib")
 print("Saved models/knn.joblib")
@@ -798,6 +831,17 @@ g.set(ylim=(0, 1))
 g.figure.suptitle("Test-set performance: baseline vs tuned", y=1.04)
 save_fig(g.figure, "comparison_metrics_bar.png")
 plt.show()
+
+from sklearn.model_selection import cross_validate
+from src.evaluation import CV
+cv_rows = []
+for name, m in models.items():
+    cv = cross_validate(m, X_train, y_train, cv=CV, scoring=["f1", "roc_auc"], n_jobs=-1)
+    cv_rows.append({"model": name,
+                    "cv_f1_mean": cv["test_f1"].mean(), "cv_f1_std": cv["test_f1"].std(),
+                    "cv_roc_auc_mean": cv["test_roc_auc"].mean(), "cv_roc_auc_std": cv["test_roc_auc"].std()})
+cv_table = save_metrics(cv_rows, "model_comparison_cv.csv").set_index("model")
+cv_table.round(3)
 
 fit_rows = []
 for name, m in models.items():

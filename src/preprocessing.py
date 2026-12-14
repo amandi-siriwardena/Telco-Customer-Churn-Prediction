@@ -125,3 +125,30 @@ def build_preprocessor():
 
 def get_feature_names(fitted_preprocessor):
     return list(fitted_preprocessor.get_feature_names_out())
+
+
+def build_scaler():
+    """Stage 1 of the KNN pipeline: scale numeric columns, keep categories as text.
+
+    Used so that SMOTENC can oversample *before* one-hot encoding: it then sees real category
+    values and gives each synthetic customer an actual category (e.g. 'Two year'), instead of
+    interpolating meaningless in-between values such as 0.37 in one-hot 0/1 columns.
+    """
+    return ColumnTransformer(
+        transformers=[
+            ("num", StandardScaler(), NUMERIC_FEATURES),
+            ("cat", "passthrough", CATEGORICAL_FEATURES),
+        ],
+        verbose_feature_names_out=False,
+    ).set_output(transform="pandas")
+
+
+def build_encoder():
+    """Stage 2 of the KNN pipeline: one-hot encode the categorical columns."""
+    return ColumnTransformer(
+        transformers=[
+            ("cat", OneHotEncoder(drop="if_binary", handle_unknown="ignore"), CATEGORICAL_FEATURES),
+        ],
+        remainder="passthrough",
+        verbose_feature_names_out=False,
+    )
