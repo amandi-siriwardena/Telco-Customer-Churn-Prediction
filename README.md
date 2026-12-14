@@ -25,6 +25,7 @@ src/                 shared preprocessing and evaluation code used by the notebo
 results/figures/     plots used in the report
 results/metrics/     metric tables (CSV) used in the report
 report/              report draft, ethics notes and source-code appendix
+scripts/             builds the code appendix and the Word report
 ```
 
 ## How to run
@@ -39,3 +40,21 @@ Run the notebooks in order: `01_eda` → `02_preprocessing` → `03_knn` → `04
 (ignored by Git), which notebook 06 loads.
 
 All random processes use `random_state = 42` so results are reproducible.
+
+## Results (hold-out test set, 1,409 customers)
+
+| Model (tuned) | Accuracy | Precision | Recall | F1 | ROC-AUC |
+|---|---|---|---|---|---|
+| KNN (k=41, Manhattan, SMOTE) | 0.718 | 0.481 | 0.802 | 0.601 | 0.825 |
+| Logistic Regression (C=0.05, L2, balanced) | 0.743 | 0.510 | 0.786 | 0.619 | 0.840 |
+| **Random Forest** (100 trees, depth 10, balanced) | **0.763** | **0.537** | 0.783 | **0.637** | **0.845** |
+
+Models were tuned with `GridSearchCV` (stratified 5-fold CV, F1 for the churn class).
+Baseline vs tuned results for every model are in `results/metrics/` and notebook 06.
+
+## Building the report
+
+```bash
+python scripts/build_appendix.py     # collects all code into report/appendix_source_code.md
+bash scripts/build_report.sh         # needs pandoc; writes report/CM2604_Coursework_Report.docx
+```
