@@ -17,10 +17,10 @@ from copy import deepcopy
 from pathlib import Path
 
 from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Pt, RGBColor
+from docx.shared import Inches, Mm, Pt, RGBColor, Twips
 from docxcompose.composer import Composer
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -117,7 +117,19 @@ def add_table_borders(doc):
             el.set(qn("w:sz"), "4")
             el.set(qn("w:color"), "808080")
             borders.append(el)
+        # add borders, then keep <w:tblPr> children in the order the Word schema requires
+        for old in tbl_pr.findall(qn("w:tblBorders")):
+            tbl_pr.remove(old)
         tbl_pr.append(borders)
+        order = ["tblStyle", "tblpPr", "tblOverlap", "bidiVisual", "tblStyleRowBandSize",
+                 "tblStyleColBandSize", "tblW", "jc", "tblCellSpacing", "tblInd", "tblBorders",
+                 "shd", "tblLayout", "tblCellMar", "tblLook", "tblCaption", "tblDescription"]
+        children = list(tbl_pr)
+        children.sort(key=lambda el: order.index(el.tag.split("}")[1])
+                      if el.tag.split("}")[1] in order else len(order))
+        for el in children:
+            tbl_pr.remove(el)
+            tbl_pr.append(el)
         for cell in table.rows[0].cells:          # bold header row
             for p in cell.paragraphs:
                 for r in p.runs:
@@ -191,9 +203,8 @@ def _para(style_id):
     return p
 
 
-def insert_toc(doc, headings, pages):
-    """Insert a filled-in Table of Contents (a real Word TOC field, so it can still be
-    updated with right-click > Update Field) before the first paragraph of the body."""
+def setup_toc_styles(doc):
+    """Bold top-level entries, indented sub-entries, dotted leader to right-aligned page numbers."""
     styles = doc.styles
     for name in ("TOC Heading", "toc 1", "toc 2"):
         try:
@@ -207,19 +218,18 @@ def insert_toc(doc, headings, pages):
         pf.line_spacing = LINE_SPACING
         pf.space_after = Pt(3)
         ppr = st.element.get_or_add_pPr()
-        for old in ppr.findall(qn("w:tabs")):
+        for old in ppr.findall(qn("w:tabs")) + ppr.findall(qn("w:ind")):
             ppr.remove(old)
-        tabs = OxmlElement("w:tabs")
-        tab = OxmlElement("w:tab")
-        tab.set(qn("w:val"), "right")
-        tab.set(qn("w:leader"), "dot")
-        tab.set(qn("w:pos"), str(TEXT_WIDTH_TWIPS))
-        tabs.append(tab)
-        ppr.append(tabs)
-        ind = OxmlElement("w:ind")
-        ind.set(qn("w:left"), str(indent))
-        ppr.append(ind)
+        pf.tab_stops.add_tab_stop(Twips(TEXT_WIDTH_TWIPS), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+        pf.left_indent = Twips(indent)
+        pf.first_line_indent = Twips(0)
 
+
+def insert_toc(doc, headings, pages):
+    """Insert a filled-in Table of Contents (a real Word TOC field, so it can still be
+    updated with right-click > Update Field) before the first paragraph of the body."""
+    setup_toc_styles(doc)
+    styles = doc.styles
     first = doc.paragraphs[0]._p
     title = _para(styles["TOC Heading"].style_id)
     _run(title, "Table of Contents")
@@ -284,6 +294,29 @@ def find_pages(docx_path, headings):
     return result
 
 
+RESTYLED = {"Body Text", "First Paragraph", "Compact", "Heading 1", "Heading 2", "Heading 3",
+            "Caption", "Image Caption", "Table Caption", "Hyperlink", "TOC Heading"}
+
+
+def isolate_cover_styles(cover):
+    """Give cover paragraphs private copies of any style the report restyles (e.g. Body Text),
+    so the cover page keeps exactly the look it was designed with."""
+    styles_el = cover.styles.element
+    renamed = {}
+    for para in cover.paragraphs:
+        style = para.style
+        if style is None or style.name not in RESTYLED:
+            continue
+        if style.style_id not in renamed:
+            new = deepcopy(style.element)
+            new_id = "Cover" + style.style_id
+            new.set(qn("w:styleId"), new_id)
+            new.find(qn("w:name")).set(qn("w:val"), "Cover " + style.name)
+            styles_el.append(new)
+            renamed[style.style_id] = new_id
+        para._p.get_or_add_pPr().get_or_add_pStyle().set(qn("w:val"), renamed[style.style_id])
+
+
 def build(pages):
     body = BUILD / "body.docx"
     subprocess.run(["pandoc", "report.md", "appendix_source_code.md",
@@ -303,12 +336,14 @@ def build(pages):
         for run in para.runs:
             if run._r.rPr is None or run._r.rPr.rFonts is None:
                 run.font.name = "Calibri"
+    isolate_cover_styles(cover)
     cover_last_p = cover.paragraphs[-1]._p
 
     composer = Composer(cover)
     composer.append(body_doc)
     final = composer.doc
     apply_styles(final, include_normal=False)
+    setup_toc_styles(final)
 
     # Section break after the cover page: the cover keeps the logo header,
     # the report body gets an empty header and page numbers in the footer.
@@ -317,7 +352,13 @@ def build(pages):
     cover_last_p.get_or_add_pPr().append(cover_sect)
     for ref in body_sect.findall(qn("w:headerReference")) + body_sect.findall(qn("w:footerReference")):
         body_sect.remove(ref)
+    for border in body_sect.findall(qn("w:pgBorders")):
+        body_sect.remove(border)
     body_section = final.sections[-1]
+    body_section.page_width, body_section.page_height = Mm(210), Mm(297)     # A4
+    for side in ("top_margin", "bottom_margin", "left_margin", "right_margin"):
+        setattr(body_section, side, Inches(1))
+    body_section.header_distance = body_section.footer_distance = Inches(0.5)
     body_section.header.is_linked_to_previous = False   # creates a new, empty header
     add_page_number_footer(body_section)
     final.save(OUT)
