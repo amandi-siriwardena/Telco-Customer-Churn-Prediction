@@ -1,5 +1,7 @@
 # CM2604 Machine Learning – Telco Customer Churn Prediction
 
+Repository: https://github.com/amandi-siriwardena/Telco-Customer-Churn-Prediction
+
 Individual coursework (Part 01) for **CM2604 Machine Learning**, 2026/2027 Semester 1.
 
 The goal is to predict whether a telecom customer will **churn** (cancel their service) as a
@@ -55,6 +57,10 @@ Baseline vs tuned results for every model are in `results/metrics/` and notebook
 ## Building the report
 
 ```bash
-python scripts/build_appendix.py     # collects all code into report/appendix_source_code.md
-bash scripts/build_report.sh         # needs pandoc; writes report/CM2604_Coursework_Report.docx
+pip install python-docx docxcompose    # extra libraries for building the Word report
+python scripts/build_report.py          # needs pandoc; writes report/CM2604_Coursework_Report.docx
 ```
+
+The build puts the IIT/RGU cover page (`report/cover_page.docx`) in front, collects all source
+code into the appendix, and formats the report in Times New Roman (body 12 pt, sub-headings
+14 pt, headings 16 pt, line spacing 1.15).

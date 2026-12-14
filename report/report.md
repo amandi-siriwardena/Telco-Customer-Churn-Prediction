@@ -1,11 +1,4 @@
----
-title: "Predicting Customer Churn in the Telecommunications Industry using KNN, Logistic Regression and Random Forest"
-subtitle: "CM2604 Machine Learning – Coursework Part 01"
-author: "Student name: [YOUR NAME] | RGU ID: [RGU ID] | IIT ID: [IIT ID]"
-date: "December 2026"
----
-
-**GitHub repository:** [https://github.com/YOUR-USERNAME/cm2604-telco-churn-ml](https://github.com/YOUR-USERNAME/cm2604-telco-churn-ml)
+**GitHub repository:** [https://github.com/amandi-siriwardena/Telco-Customer-Churn-Prediction](https://github.com/amandi-siriwardena/Telco-Customer-Churn-Prediction)
 
 # 1. Introduction
 
